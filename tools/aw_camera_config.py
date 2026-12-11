@@ -343,13 +343,13 @@ def run(config_path, once=False):
         log("config error:", exc)
         return 1
     pos_x = config["pos_x"]
-    aim_pos_x = config["aim_pos_x"]
+    aim_shift = config["aim_shift"]
     distance = config["distance"]
     height = config["height"]
     pitch = config["pitch"]
     interval = config["interval_ms"] / 1000.0
     log(
-        f"config: pos_x={pos_x:.2f} aim_pos_x={aim_pos_x:.2f} distance={distance:.2f} "
+        f"config: pos_x={pos_x:.2f} aim_shift={aim_shift:.2f} distance={distance:.2f} "
         f"height={height:.2f} pitch={pitch:.1f} interval_ms={config['interval_ms']}"
     )
     last_config_check = 0.0
@@ -388,24 +388,24 @@ def run(config_path, once=False):
                 try:
                     new_config = load_config(config_path)
                     new_pos_x = new_config["pos_x"]
-                    new_aim_pos_x = new_config["aim_pos_x"]
+                    new_aim_shift = new_config["aim_shift"]
                     new_distance = new_config["distance"]
                     new_height = new_config["height"]
                     new_pitch = new_config["pitch"]
                     new_interval = new_config["interval_ms"] / 1000.0
                     if (
                         abs(new_pos_x - pos_x) > 1e-6
-                        or abs(new_aim_pos_x - aim_pos_x) > 1e-6
+                        or abs(new_aim_shift - aim_shift) > 1e-6
                         or abs(new_distance - distance) > 1e-6
                         or abs(new_height - height) > 1e-6
                         or abs(new_pitch - pitch) > 1e-6
                     ):
                         log(
-                            f"config reload: pos_x={new_pos_x:.2f} aim_pos_x={new_aim_pos_x:.2f} "
+                            f"config reload: pos_x={new_pos_x:.2f} aim_shift={new_aim_shift:.2f} "
                             f"distance={new_distance:.2f} height={new_height:.2f} pitch={new_pitch:.1f}"
                         )
                     pos_x = new_pos_x
-                    aim_pos_x = new_aim_pos_x
+                    aim_shift = new_aim_shift
                     distance = new_distance
                     height = new_height
                     pitch = new_pitch
@@ -431,7 +431,9 @@ def run(config_path, once=False):
                 log(f"camera: 0x{camera:X}")
 
         if camera:
-            active_pos_x = aim_pos_x if right_button_held() else pos_x
+            active_pos_x = pos_x
+            if aim_shift > 0 and right_button_held():
+                active_pos_x = pos_x + aim_shift
             apply_offset(handle, camera, active_pos_x)
             if distance > 0 or abs(height) > 1e-6 or abs(pitch) > 1e-6:
                 apply_camera_view(
@@ -439,8 +441,9 @@ def run(config_path, once=False):
                 )
             if once:
                 log(
-                    f"applied pos_x={active_pos_x:.2f} distance={distance:.2f} "
-                    f"height={height:.2f} pitch={pitch:.1f} to camera 0x{camera:X}"
+                    f"applied pos_x={active_pos_x:.2f} aim_shift={aim_shift:.2f} "
+                    f"distance={distance:.2f} height={height:.2f} pitch={pitch:.1f} "
+                    f"to camera 0x{camera:X}"
                 )
                 return 0
 

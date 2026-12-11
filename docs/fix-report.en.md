@@ -54,18 +54,18 @@ was reverted.
 `tools/aw_camera_config.py`:
 
 - finds/launches the game, `ai_sf_Win32.dll`, `AIManager`, and `TailCamera`;
-- writes `pos_x` (or `aim_pos_x` while RMB is held) to
-  `TailCamera+0x134/0x140/0x14C` and the globals
+- writes `pos_x` to `TailCamera+0x134/0x140/0x14C` and the globals
   `0x6C15C0/0x6C1680/0x6C1740` every 20 ms;
+- moves the camera further out on the current shoulder side while RMB is held;
 - hot-reloads `config/aw_camera.ini` (about once per second);
 - does not modify game files;
 - rescans the camera only if the object is lost.
 
 ### 4.2 Static patch
 
-`tools/apply_patch.py` reads `pos_x` from `config/aw_camera.ini` and writes the
-float into 9 instructions. The patch needs no process, but modifies
-`AlanWake.exe`.
+`tools/apply_patch.py` reads `pos_x` and `distance` from `config/aw_camera.ini`
+and writes floats into `X` instructions (always) and `Z` instructions (when
+`distance > 0`). The patch needs no process, but modifies `AlanWake.exe`.
 
 | Purpose | VA | File offset | Original | Patched |
 |---|---|---|---|---|
@@ -84,6 +84,20 @@ float into 9 instructions. The patch needs no process, but modifies
 The update sites change the `X` target every frame, so the value is held while
 aiming. The init sites set it on the camera object at load time. The level's
 original `Pos.x` (`0.75`) is no longer read for `X`.
+
+`distance` uses 9 `Z` sites; `<zbits> = struct.pack('<f', -distance)`:
+
+| Purpose | VA | File offset | Original | Patched |
+|---|---|---|---|---|
+| Update High z | `0x444CDA` | `0x440DA` | `8B 15 C8 15 6C 00` | `BA <zbits> 90` |
+| Update Mid z | `0x444D40` | `0x44140` | `8B 0D 88 16 6C 00` | `B9 <zbits> 90` |
+| Update Low z | `0x444DA9` | `0x441A9` | `8B 0D 48 17 6C 00` | `B9 <zbits> 90` |
+| Init v1 High z | `0x4437DF` | `0x42BDF` | `8B 15 C8 15 6C 00` | `BA <zbits> 90` |
+| Init v1 Mid z | `0x443802` | `0x42C02` | `8B 15 88 16 6C 00` | `BA <zbits> 90` |
+| Init v1 Low z | `0x443825` | `0x42C25` | `8B 15 48 17 6C 00` | `BA <zbits> 90` |
+| Init v2 High z | `0x443CD9` | `0x430D9` | `8B 0D C8 15 6C 00` | `B9 <zbits> 90` |
+| Init v2 Mid z | `0x443CFC` | `0x430FC` | `8B 0D 88 16 6C 00` | `B9 <zbits> 90` |
+| Init v2 Low z | `0x443D1F` | `0x4311F` | `8B 0D 48 17 6C 00` | `B9 <zbits> 90` |
 
 ## 5. Key addresses (for porting)
 
@@ -107,7 +121,8 @@ original `Pos.x` (`0.75`) is no longer read for `X`.
 `config/aw_camera.ini`:
 
 - `pos_x = 0.60` — default;
-- `aim_pos_x = 0.60` — offset while RMB is held;
+- `aim_shift = 0.5` — extra lateral shift while RMB is held, meters;
+- `distance = 0` — 0 = engine value; otherwise baked by the patcher;
 - `interval_ms = 20`;
 - `auto_launch = 1`.
 
@@ -116,8 +131,8 @@ Flow:
 1. Start the game and `start_aw_camera.bat`; the tool applies `0.60`.
 2. Change `pos_x` in the INI; hot-reload without restarting.
 2a. You can play with the tool only; game files are unchanged.
-3. Optional: `tools/apply_patch.py` bakes the current `pos_x` into the exe.
-   The tool is then optional; with it you can keep tuning.
+3. Optional: `tools/apply_patch.py` bakes the current `pos_x` and `distance` into
+   the exe. The tool is then optional; with it you can keep tuning.
 
 ## 7. Verification
 
@@ -125,8 +140,9 @@ Flow:
 python tools/verify_patch.py "C:\path\to\AlanWake.exe"
 ```
 
-Checks all 9 sites and the baked value from the INI. For `0.60` the reference
-SHA-256 is:
+Checks the 9 `X` sites, plus the 9 `Z` sites when `distance > 0`, and the baked
+values from the INI. For `pos_x = 0.60` and `distance = 0` the reference SHA-256
+is:
 `5F852132985B48FD4669D0F5BF96ED974666B6A751AD6BAEF8F205BF166EB7B7`.
 
 Patcher:
@@ -144,6 +160,7 @@ Verified:
 - the tool with `0.60` shifts/centers the camera and holds the value while aiming;
 - hot-reload `0.60 -> 0.55 -> 0.60` without restart;
 - patcher `0.60 -> 0.50` updates the value; `--revert` restores the original;
+- patcher `distance = 2.0 -> 3.5 -> 0` verified on an exe copy;
 - confirmed by the copy owner.
 
 Not yet verified:
@@ -168,7 +185,8 @@ immediate float, verify hashes, and run the test matrix.
 - Steam verify/updates revert the patch.
 - The tool requires a running process; the patch does not.
 - The patch changes composition; verify aiming/cutscenes/walls.
-- The patch and the tool share one INI; values outside `-1..1` are rejected.
+- The patch and the tool share one INI; `pos_x` outside `-1..1` or `distance`
+  outside `0..20` is rejected.
 
 ## 11. History
 

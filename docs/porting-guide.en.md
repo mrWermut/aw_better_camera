@@ -104,6 +104,9 @@ Search `.text` for references to the globals `0x6C15C0`, `0x6C1680`,
 In x32dbg, break on reads/writes of `TailCamera+0x134` or at `0x444CCC`; you can
 see the `X` target being blended into the current value.
 
+For `distance`, repeat with the z globals `0x6C15C8/0x6C1688/0x6C1748` and write
+`-distance`. The ready-made addresses are in `tools/aw_patch_defs.py`.
+
 ## 5. Why patch update, not CameraSet
 
 `CameraSet` sets the `Pos.x` global, but the game changes the `High/Mid/Low`

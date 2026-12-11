@@ -82,7 +82,8 @@ manually (Settings → Display), or launch with `-window`, move the window with
   (vtable `0x635B44`);
 - writes `pos_x` to `TailCamera+0x134/0x140/0x14C` and to the globals
   `0x6C15C0/0x6C1680/0x6C1740` every 20 ms;
-- writes `aim_pos_x` instead of `pos_x` while the right mouse button is held;
+- moves the camera further out on the current shoulder side while the right
+  mouse button is held;
 - optionally controls `distance`/`height` (camera position) and `pitch`
   (view matrix);
 - works in normal mode and while aiming;
@@ -94,18 +95,18 @@ The camera is rescanned only if the object is lost.
 
 ### Static patch
 
-`tools/apply_patch.py` reads `pos_x` from `config/aw_camera.ini` and writes the
-float directly into 9 `AlanWake.exe` instructions:
+`tools/apply_patch.py` reads `pos_x` and `distance` from `config/aw_camera.ini`
+and writes the floats directly into `AlanWake.exe` instructions:
 
-- 3 camera-update instructions set the `X` target every frame;
-- 6 camera-init instructions set `X` on the camera object immediately.
+- 9 `X` instructions for `pos_x`: 3 update + 6 init;
+- when `distance > 0`, 9 more `Z` instructions for `-distance`: 3 update + 6 init.
 
-The level's original `Pos.x` (`0.75`) is no longer used for `X`. The patch adds
-no DLL and needs no running process. `--revert` restores the original from
-`AlanWake.exe.bak`.
+The level's original `X`/`Z` values are no longer used for these purposes. The
+patch adds no DLL and needs no running process. `--revert` restores the original
+from `AlanWake.exe.bak`.
 
-The patcher bakes **only `pos_x`**. `aim_pos_x`, `distance`, `height`, and
-`pitch` are runtime-only (tool); they are not baked into the exe.
+The patcher bakes **`pos_x` and `distance`**. `aim_shift`, `height`, and `pitch`
+are runtime-only (tool); they are not baked into the exe.
 
 ## Tool vs patch
 
@@ -113,13 +114,13 @@ The patcher bakes **only `pos_x`**. `aim_pos_x`, `distance`, `height`, and
 |---|---|---|
 | Modifies game files | no | yes, `AlanWake.exe` |
 | Needs a running process | yes | no |
-| Configuration | `config/aw_camera.ini`, hot-reload | `pos_x` baked from INI |
-| Value | `pos_x`, `aim_pos_x`, `distance`, `height`, `pitch` | `pos_x` only |
+| Configuration | `config/aw_camera.ini`, hot-reload | `pos_x` + `distance` baked from INI |
+| Value | `pos_x`, `aim_shift`, `distance`, `height`, `pitch` | `pos_x`, `distance` |
 | Rollback | close the tool | `--revert` / Steam verify / `.bak` |
 | Steam verify | unaffected | reverts the patch |
 | Game update | addresses may change | addresses may change |
 
-## Static patch table
+## Static patch table: X (`pos_x`)
 
 Build `v1.07.33.72514`, `AlanWake.exe`, PE32, ImageBase `0x400000`.
 `<bits> = struct.pack('<f', pos_x)`; for `0.60` this is `9A 99 19 3F`.
@@ -136,13 +137,29 @@ Build `v1.07.33.72514`, `AlanWake.exe`, PE32, ImageBase `0x400000`.
 | Init v2 Mid x | `0x443CE5` | `0x430E5` | `8B 15 80 16 6C 00` | `BA <bits> 90` |
 | Init v2 Low x | `0x443D08` | `0x43108` | `8B 15 40 17 6C 00` | `BA <bits> 90` |
 
+### Z sites for `distance`
+
+Patched only when `distance > 0`. `<zbits> = struct.pack('<f', -distance)`.
+
+| Purpose | VA | File offset | Original | Patched |
+|---|---|---|---|---|
+| Update High z | `0x444CDA` | `0x440DA` | `8B 15 C8 15 6C 00` | `BA <zbits> 90` |
+| Update Mid z | `0x444D40` | `0x44140` | `8B 0D 88 16 6C 00` | `B9 <zbits> 90` |
+| Update Low z | `0x444DA9` | `0x441A9` | `8B 0D 48 17 6C 00` | `B9 <zbits> 90` |
+| Init v1 High z | `0x4437DF` | `0x42BDF` | `8B 15 C8 15 6C 00` | `BA <zbits> 90` |
+| Init v1 Mid z | `0x443802` | `0x42C02` | `8B 15 88 16 6C 00` | `BA <zbits> 90` |
+| Init v1 Low z | `0x443825` | `0x42C25` | `8B 15 48 17 6C 00` | `BA <zbits> 90` |
+| Init v2 High z | `0x443CD9` | `0x430D9` | `8B 0D C8 15 6C 00` | `B9 <zbits> 90` |
+| Init v2 Mid z | `0x443CFC` | `0x430FC` | `8B 0D 88 16 6C 00` | `B9 <zbits> 90` |
+| Init v2 Low z | `0x443D1F` | `0x4311F` | `8B 0D 48 17 6C 00` | `B9 <zbits> 90` |
+
 ## Config
 
 `config/aw_camera.ini`:
 
 ```ini
 pos_x = 0.60
-aim_pos_x = 0.60
+aim_shift = 0.5
 distance = 0
 height = 0
 pitch = 0
@@ -153,9 +170,10 @@ auto_launch = 1
 - `0.00` — strict center;
 - `0.60` — slight shoulder offset, tested with aiming;
 - `0.75` — close to the original shoulder position.
-- `aim_pos_x` — offset while the right mouse button is held; `0.00` = center,
-  `0.60` = same as `pos_x`.
-- `distance` — 0 = engine value; otherwise absolute meters from the player.
+- `aim_shift` — extra lateral shift in meters while the right mouse button is
+  held; moves the camera further out on the current shoulder side; `0` = engine behavior.
+- `distance` — 0 = engine value; otherwise absolute meters from the player; baked
+  by the patcher when `> 0`.
 - `height` — 0 = engine value; otherwise absolute camera height above the player.
 - `pitch` — 0 = engine value; otherwise an extra view pitch in degrees
   (positive looks up). Experimental.
@@ -165,8 +183,8 @@ auto_launch = 1
 | Option | 0 | Range | Layer |
 |---|---|---|---|
 | `pos_x` | center | `-1.0..1.0` | tool + patch |
-| `aim_pos_x` | center | `-1.0..1.0` | tool only |
-| `distance` | engine value | `0..20` m | tool only |
+| `aim_shift` | engine value | `0..2` m | tool only |
+| `distance` | engine value | `0..20` m | tool + patch |
 | `height` | engine value | `-5..10` m | tool only |
 | `pitch` | engine value | `-45..45°` | tool only |
 
@@ -191,7 +209,7 @@ aim zoom.
    python tools/apply_patch.py "C:\path\to\AlanWake.exe"
    ```
    The patcher verifies the original SHA-256, creates `AlanWake.exe.bak`, and
-   bakes `pos_x` from `config/aw_camera.ini`.
+   bakes `pos_x` and `distance` from `config/aw_camera.ini`.
 3. If the exe is already patched by this tool, running it again updates the baked
    value.
 4. Launch the game and load a save.
@@ -202,8 +220,9 @@ aim zoom.
 python tools/verify_patch.py "C:\path\to\AlanWake.exe"
 ```
 
-The script reads `config/aw_camera.ini` and checks all 9 sites and the baked
-value. For `0.60` the reference SHA-256 is:
+The script reads `config/aw_camera.ini` and checks the 9 `X` sites, plus the 9
+`Z` sites when `distance > 0`. For `pos_x = 0.60` and `distance = 0` the reference
+SHA-256 is:
 `5F852132985B48FD4669D0F5BF96ED974666B6A751AD6BAEF8F205BF166EB7B7`.
 
 ## Porting to another build
@@ -219,12 +238,18 @@ functions, and build the same patch for another build.
   `docs/porting-guide.en.md`.
 - Steam "Verify integrity" and game updates revert the exe patch.
 - The tool is required for live tuning; without it, the patch uses the baked value.
-- `distance`, `height`, `pitch` work only through the tool; the patcher bakes
-  only `pos_x`.
+- `aim_shift`, `height`, `pitch` work only through the tool; the patcher bakes
+  `pos_x` and `distance`.
 - `pitch` is experimental: it rotates the view matrix and may affect aiming/cutscenes.
 - The full test matrix is not complete: vehicles, DLC, all cutscenes, walls,
   long sessions.
 - The patch changes composition: the camera is no longer strictly over-the-shoulder.
+
+## License
+
+This is a fully AI-created project: code, reverse engineering, and docs, under
+owner control. MIT license: take it, improve it, redistribute it. See
+[`LICENSE`](LICENSE).
 
 ## Legal
 

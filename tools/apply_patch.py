@@ -52,7 +52,9 @@ def revert(path: Path) -> int:
     return 0
 
 
-def apply(path: Path, pos_x: float) -> int:
+def apply(path: Path, values: dict) -> int:
+    pos_x = values["pos_x"]
+    distance = values["distance"]
     data = path.read_bytes()
     if len(data) != patch.EXPECTED_SIZE:
         return fail(f"unexpected file size {len(data)}; expected {patch.EXPECTED_SIZE}")
@@ -62,35 +64,46 @@ def apply(path: Path, pos_x: float) -> int:
         if not create_original_backup(path):
             return fail("existing AlanWake.exe.bak is not the original; move it first")
         try:
-            patched = patch.apply_to_original(data, pos_x)
+            patched = patch.apply_to_original(data, values)
         except ValueError as exc:
             return fail(str(exc))
         path.write_bytes(patched)
         result = patch.sha256(patched)
         print(f"Patched: {path}")
         print(f"Baked pos_x: {pos_x:.3f}")
+        print(f"Baked distance: {distance:.3f}" + (" (engine default)" if distance == 0 else ""))
         print(f"SHA-256: {result}")
-        if abs(pos_x - 0.60) < 1e-6 and result != patch.PATCHED_SHA256_060:
+        if distance == 0 and abs(pos_x - 0.60) < 1e-6 and result != patch.PATCHED_SHA256_060:
             print(f"WARNING: expected {patch.PATCHED_SHA256_060} for 0.60")
         return 0
 
     try:
-        current_value = patch.patched_value(data)
+        current_pos_x = patch.patched_value(data)
     except ValueError:
         return fail("file is neither the known original nor patched by this tool; restore AlanWake.exe.bak")
 
-    if abs(current_value - pos_x) < 1e-6:
-        print(f"Already patched with pos_x={current_value:.3f}")
+    state = patch.distance_sites_state(data)
+    if state in ("invalid", "mixed"):
+        return fail(f"distance patch sites are {state}; restore AlanWake.exe.bak")
+    current_distance = patch.patched_distance(data) if state == "patched" else 0.0
+
+    if (
+        abs(current_pos_x - pos_x) < 1e-6
+        and abs(current_distance - distance) < 1e-6
+        and (distance > 0) == (state == "patched")
+    ):
+        print(f"Already patched with pos_x={current_pos_x:.3f}, distance={current_distance:.3f}")
         return 0
 
     check_backup(path)
     try:
-        patched = patch.update_patched(data, pos_x)
+        patched = patch.update_patched(data, values)
     except ValueError as exc:
         return fail(str(exc))
     path.write_bytes(patched)
     result = patch.sha256(patched)
-    print(f"Updated baked pos_x: {current_value:.3f} -> {pos_x:.3f}")
+    print(f"Updated baked pos_x: {current_pos_x:.3f} -> {pos_x:.3f}")
+    print(f"Updated baked distance: {current_distance:.3f} -> {distance:.3f}")
     print(f"SHA-256: {result}")
     return 0
 
@@ -100,6 +113,7 @@ def main() -> int:
     parser.add_argument("file", nargs="?", default="AlanWake.exe", help="path to AlanWake.exe")
     parser.add_argument("--config", default=str(aw_config.default_config_path()))
     parser.add_argument("--pos-x", type=float)
+    parser.add_argument("--distance", type=float)
     parser.add_argument("--revert", action="store_true")
     args = parser.parse_args()
 
@@ -110,13 +124,19 @@ def main() -> int:
         return revert(path)
 
     try:
-        pos_x = args.pos_x if args.pos_x is not None else aw_config.load_config(args.config)["pos_x"]
+        config = aw_config.load_config(args.config)
+        pos_x = args.pos_x if args.pos_x is not None else config["pos_x"]
+        distance = args.distance if args.distance is not None else config["distance"]
         if not (aw_config.POS_X_MIN <= pos_x <= aw_config.POS_X_MAX):
             raise ValueError(f"pos_x must be in [{aw_config.POS_X_MIN}, {aw_config.POS_X_MAX}]")
+        if not (0.0 <= distance <= aw_config.DISTANCE_MAX):
+            raise ValueError(f"distance must be in [0, {aw_config.DISTANCE_MAX}]")
+        if config["aim_shift"] or abs(config["height"]) > 1e-6 or abs(config["pitch"]) > 1e-6:
+            print("NOTE: aim_shift/height/pitch are runtime-only and are not baked")
     except Exception as exc:
         return fail(str(exc))
 
-    return apply(path, pos_x)
+    return apply(path, {"pos_x": pos_x, "distance": distance})
 
 
 if __name__ == "__main__":

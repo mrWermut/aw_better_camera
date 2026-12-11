@@ -38,8 +38,8 @@ matrix in `README.md` / `docs/fix-report.md`.
 
 - `config/aw_camera.ini` is the single source of truth; validation lives in
   `tools/aw_config.py`. Keep ranges and defaults consistent across code and docs.
-- Only `pos_x` is baked by the patcher. `aim_pos_x`, `distance`, `height`, and
-  `pitch` are runtime-only.
+- The patcher bakes `pos_x` and, when nonzero, `distance`. `aim_shift`,
+  `height`, and `pitch` are runtime-only.
 - Keep Russian and English docs in sync (`README.md` / `README.en.md`, `docs/*.md`).
 - Addresses and byte patterns are build-specific. Do not change them without the
   porting procedure in `docs/porting-guide.md` and the SHA-256 checks.
