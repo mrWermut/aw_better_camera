@@ -52,7 +52,8 @@
 `tools/aw_camera_config.py`:
 
 - находит/запускает игру, `ai_sf_Win32.dll`, `AIManager`, `TailCamera`;
-- пишет `pos_x` в объект `TailCamera+0x134/0x140/0x14C` и глобалы
+- пишет `pos_x` (или `aim_pos_x` при зажатой ПКМ) в объект
+  `TailCamera+0x134/0x140/0x14C` и глобалы
   `0x6C15C0/0x6C1680/0x6C1740` каждые 20 мс;
 - горячо перечитывает `config/aw_camera.ini` (раз в ~1 с);
 - не меняет файлы игры;
@@ -103,6 +104,7 @@ Update-сайты меняют цель `X` каждый кадр, поэтом�
 `config/aw_camera.ini`:
 
 - `pos_x = 0.60` — дефолт;
+- `aim_pos_x = 0.60` — сдвиг при зажатой ПКМ;
 - `interval_ms = 20`;
 - `auto_launch = 1`.
 

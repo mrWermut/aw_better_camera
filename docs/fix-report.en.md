@@ -54,7 +54,8 @@ was reverted.
 `tools/aw_camera_config.py`:
 
 - finds/launches the game, `ai_sf_Win32.dll`, `AIManager`, and `TailCamera`;
-- writes `pos_x` to `TailCamera+0x134/0x140/0x14C` and the globals
+- writes `pos_x` (or `aim_pos_x` while RMB is held) to
+  `TailCamera+0x134/0x140/0x14C` and the globals
   `0x6C15C0/0x6C1680/0x6C1740` every 20 ms;
 - hot-reloads `config/aw_camera.ini` (about once per second);
 - does not modify game files;
@@ -106,6 +107,7 @@ original `Pos.x` (`0.75`) is no longer read for `X`.
 `config/aw_camera.ini`:
 
 - `pos_x = 0.60` — default;
+- `aim_pos_x = 0.60` — offset while RMB is held;
 - `interval_ms = 20`;
 - `auto_launch = 1`.
 

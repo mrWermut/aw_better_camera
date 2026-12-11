@@ -45,6 +45,32 @@ Two independent approaches:
    exe. After that the tool is optional: without it the game uses the baked
    value; with it you can keep tuning.
 
+## Multi-monitor
+
+`Shift+Win+Arrow` does not move the game because Alan Wake runs in exclusive
+fullscreen; Windows shortcuts do not work for that window.
+
+The game has no monitor selector in its settings: only resolution and
+Windowed/Fullscreen. It creates the D3D9 device on the Windows primary monitor.
+
+`start_aw_on_monitor.bat`:
+
+- finds the non-primary monitor (or accepts `-TargetDevice "\\.\DISPLAY5"`);
+- temporarily makes it primary;
+- launches the game through Steam;
+- restores the original primary after the game exits.
+
+Dry run and display-switch test:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\launch_on_monitor.ps1 -DryRun
+powershell -ExecutionPolicy Bypass -File tools\launch_on_monitor.ps1 -Test
+```
+
+If the game still opens on the laptop: set the external monitor as primary
+manually (Settings → Display), or launch with `-window`, move the window with
+`Shift+Win+Arrow`, then use borderless/fullscreen.
+
 ## What it does
 
 ### Tool
@@ -56,6 +82,9 @@ Two independent approaches:
   (vtable `0x635B44`);
 - writes `pos_x` to `TailCamera+0x134/0x140/0x14C` and to the globals
   `0x6C15C0/0x6C1680/0x6C1740` every 20 ms;
+- writes `aim_pos_x` instead of `pos_x` while the right mouse button is held;
+- optionally controls `distance`/`height` (camera position) and `pitch`
+  (view matrix);
 - works in normal mode and while aiming;
 - hot-reloads `config/aw_camera.ini`;
 - does not modify game files.
@@ -75,6 +104,9 @@ The level's original `Pos.x` (`0.75`) is no longer used for `X`. The patch adds
 no DLL and needs no running process. `--revert` restores the original from
 `AlanWake.exe.bak`.
 
+The patcher bakes **only `pos_x`**. `aim_pos_x`, `distance`, `height`, and
+`pitch` are runtime-only (tool); they are not baked into the exe.
+
 ## Tool vs patch
 
 | | Tool | Exe patch |
@@ -82,7 +114,7 @@ no DLL and needs no running process. `--revert` restores the original from
 | Modifies game files | no | yes, `AlanWake.exe` |
 | Needs a running process | yes | no |
 | Configuration | `config/aw_camera.ini`, hot-reload | `pos_x` baked from INI |
-| Value | any `0.00..1.00` | baked; can be updated by the patcher |
+| Value | `pos_x`, `aim_pos_x`, `distance`, `height`, `pitch` | `pos_x` only |
 | Rollback | close the tool | `--revert` / Steam verify / `.bak` |
 | Steam verify | unaffected | reverts the patch |
 | Game update | addresses may change | addresses may change |
@@ -110,6 +142,10 @@ Build `v1.07.33.72514`, `AlanWake.exe`, PE32, ImageBase `0x400000`.
 
 ```ini
 pos_x = 0.60
+aim_pos_x = 0.60
+distance = 0
+height = 0
+pitch = 0
 interval_ms = 20
 auto_launch = 1
 ```
@@ -117,8 +153,26 @@ auto_launch = 1
 - `0.00` — strict center;
 - `0.60` — slight shoulder offset, tested with aiming;
 - `0.75` — close to the original shoulder position.
+- `aim_pos_x` — offset while the right mouse button is held; `0.00` = center,
+  `0.60` = same as `pos_x`.
+- `distance` — 0 = engine value; otherwise absolute meters from the player.
+- `height` — 0 = engine value; otherwise absolute camera height above the player.
+- `pitch` — 0 = engine value; otherwise an extra view pitch in degrees
+  (positive looks up). Experimental.
 - `interval_ms` — how often the tool re-applies the value (20 ms by default).
 - `auto_launch` — open the game through Steam if it is not running.
+
+| Option | 0 | Range | Layer |
+|---|---|---|---|
+| `pos_x` | center | `-1.0..1.0` | tool + patch |
+| `aim_pos_x` | center | `-1.0..1.0` | tool only |
+| `distance` | engine value | `0..20` m | tool only |
+| `height` | engine value | `-5..10` m | tool only |
+| `pitch` | engine value | `-45..45°` | tool only |
+
+`distance`/`height` override the camera position every frame, so the engine's
+aim-zoom while aiming is overridden too. Keep them `0` to preserve the original
+aim zoom.
 
 ## Installation
 
@@ -165,6 +219,9 @@ functions, and build the same patch for another build.
   `docs/porting-guide.en.md`.
 - Steam "Verify integrity" and game updates revert the exe patch.
 - The tool is required for live tuning; without it, the patch uses the baked value.
+- `distance`, `height`, `pitch` work only through the tool; the patcher bakes
+  only `pos_x`.
+- `pitch` is experimental: it rotates the view matrix and may affect aiming/cutscenes.
 - The full test matrix is not complete: vehicles, DLC, all cutscenes, walls,
   long sessions.
 - The patch changes composition: the camera is no longer strictly over-the-shoulder.
