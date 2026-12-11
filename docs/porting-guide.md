@@ -1,3 +1,5 @@
+[Русский](porting-guide.md) | [English](porting-guide.en.md)
+
 # Porting guide: Alan Wake camera offset
 
 Как повторить фикс для **своей** версии `AlanWake.exe` с помощью ИИ и

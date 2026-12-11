@@ -1,3 +1,5 @@
+[Русский](graphics-settings-fix.md) | [English](graphics-settings-fix.en.md)
+
 # Alan Wake — план исправления низкого качества и предупреждения о производительности
 
 ## Кратко

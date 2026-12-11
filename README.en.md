@@ -27,9 +27,12 @@ Two independent approaches:
 
 ## Documentation
 
-- `docs/fix-report.md` — camera technical report, addresses, and patch.
-- `docs/porting-guide.md` — how to reproduce the fix for another build.
-- `docs/graphics-settings-fix.md` — graphics and performance on a modern PC.
+- `docs/fix-report.en.md` — camera technical report, addresses, and patch
+  ([Русский](docs/fix-report.md)).
+- `docs/porting-guide.en.md` — how to reproduce the fix for another build
+  ([Русский](docs/porting-guide.md)).
+- `docs/graphics-settings-fix.en.md` — graphics and performance on a modern PC
+  ([Русский](docs/graphics-settings-fix.md)).
 
 ## Quick start
 
@@ -152,14 +155,14 @@ value. For `0.60` the reference SHA-256 is:
 ## Porting to another build
 
 The full methodology and all tables are in
-[`docs/porting-guide.md`](docs/porting-guide.md). It explains how to use AI plus
+[`docs/porting-guide.en.md`](docs/porting-guide.en.md). It explains how to use AI plus
 pefile, capstone, and x32dbg to locate the camera, globals, update/init
 functions, and build the same patch for another build.
 
 ## Limitations
 
 - Addresses are tied to `v1.07.33.72514`; another build needs a port using
-  `docs/porting-guide.md`.
+  `docs/porting-guide.en.md`.
 - Steam "Verify integrity" and game updates revert the exe patch.
 - The tool is required for live tuning; without it, the patch uses the baked value.
 - The full test matrix is not complete: vehicles, DLC, all cutscenes, walls,

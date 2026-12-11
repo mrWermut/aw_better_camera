@@ -27,9 +27,12 @@
 
 ## Документация
 
-- `docs/fix-report.md` — технический отчёт по камере, адреса и патч.
-- `docs/porting-guide.md` — как повторить фикс для другой версии игры.
-- `docs/graphics-settings-fix.md` — графика и производительность на современном ПК.
+- `docs/fix-report.md` — технический отчёт по камере, адреса и патч
+  ([English](docs/fix-report.en.md)).
+- `docs/porting-guide.md` — как повторить фикс для другой версии игры
+  ([English](docs/porting-guide.en.md)).
+- `docs/graphics-settings-fix.md` — графика и производительность на современном ПК
+  ([English](docs/graphics-settings-fix.en.md)).
 
 ## Быстрый старт
 

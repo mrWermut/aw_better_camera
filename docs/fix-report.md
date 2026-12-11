@@ -1,3 +1,5 @@
+[Русский](fix-report.md) | [English](fix-report.en.md)
+
 # Alan Wake: камера — технический отчёт
 
 Билд: Steam, `Alan Wake - v1.07.33.72514`.
