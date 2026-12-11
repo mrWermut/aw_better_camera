@@ -18,12 +18,7 @@ Two independent approaches:
 - Aiming: with `pos_x = 0.60` Alan's back no longer blocks the target.
 - Working setup: the tool with `pos_x = 0.60`; the value can optionally be baked
   into the exe by the patcher.
-- Build: Steam, `Alan Wake - v1.07.33.72514`.
-- Public version: the game binary is **not included**.
-- Original SHA-256: `BA208225A94ECCFD7DE4452DFB4DF8CA9E60885840EDC76A22931416CDBE282E`.
-- SHA-256 of the exe with baked `0.60`:
-  `5F852132985B48FD4669D0F5BF96ED974666B6A751AD6BAEF8F205BF166EB7B7`.
-- Exe size: `3,031,040` bytes.
+ 
 
 ## Documentation
 
