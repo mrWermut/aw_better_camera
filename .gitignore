@@ -1,0 +1,5 @@
+*.bak
+*.bin
+*.log
+*.err
+__pycache__/
