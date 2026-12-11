@@ -1,59 +1,67 @@
 #!/usr/bin/env python3
-"""Verify the aw_better_camera patch in AlanWake.exe."""
+"""Verify the baked camera offset in AlanWake.exe."""
 
-import hashlib
+import argparse
 import sys
 from pathlib import Path
 
-EXPECTED_SIZE = 3_031_040
-EXPECTED_SHA256 = "17A7E871864F44D32C1462DD34E4BD3634D67C4C9B7EAD73A8E467E82DFDD31D"
-
-# (file_offset, patched_bytes)
-SITES = [
-    (0x4282F, "31 c0 90"),
-    (0x42847, "31 c0 90"),
-    (0x4285F, "31 c0 90"),
-    (0x42BC8, "31 c0 90 90 90"),
-    (0x42BEB, "31 c0 90 90 90"),
-    (0x42C0E, "31 c0 90 90 90"),
-    (0x430C2, "31 d2 90 90 90 90"),
-    (0x430E5, "31 d2 90 90 90 90"),
-    (0x43108, "31 d2 90 90 90 90"),
-]
+import aw_config
+import aw_patch_defs as patch
 
 
 def main() -> int:
-    default = Path("AlanWake.exe")
-    path = Path(sys.argv[1]) if len(sys.argv) > 1 else default
+    parser = argparse.ArgumentParser(description="Verify the baked camera offset")
+    parser.add_argument("file", nargs="?", default="AlanWake.exe", help="path to AlanWake.exe")
+    parser.add_argument("--config", default=str(aw_config.default_config_path()))
+    parser.add_argument("--pos-x", type=float)
+    args = parser.parse_args()
 
+    path = Path(args.file).resolve()
     if not path.is_file():
         print(f"FAIL: file not found: {path}")
         return 1
 
-    data = path.read_bytes()
-    ok = True
+    try:
+        expected = args.pos_x if args.pos_x is not None else aw_config.load_config(args.config)["pos_x"]
+    except Exception as exc:
+        print(f"FAIL: {exc}")
+        return 1
 
+    data = path.read_bytes()
     print(f"file: {path}")
     print(f"size: {len(data)}")
+    print(f"sha256: {patch.sha256(data)}")
 
-    if len(data) != EXPECTED_SIZE:
-        print(f"FAIL: expected size {EXPECTED_SIZE}")
-        ok = False
+    if len(data) != patch.EXPECTED_SIZE:
+        print(f"FAIL: expected size {patch.EXPECTED_SIZE}")
+        return 1
+    if patch.sha256(data) == patch.ORIGINAL_SHA256:
+        print("FAIL: file is the original, not patched")
+        return 1
 
-    digest = hashlib.sha256(data).hexdigest().upper()
-    print(f"sha256: {digest}")
-    if digest != EXPECTED_SHA256:
-        print(f"FAIL: expected sha256 {EXPECTED_SHA256}")
-        ok = False
-
-    for offset, expected_hex in SITES:
-        expected = bytes.fromhex(expected_hex)
-        actual = data[offset : offset + len(expected)]
-        if actual == expected:
-            print(f"OK   0x{offset:06X}  {actual.hex(' ')}")
-        else:
-            print(f"FAIL 0x{offset:06X}  got {actual.hex(' ')}, expected {expected_hex}")
+    ok = True
+    values = []
+    for site in patch.SITES:
+        try:
+            value = patch.decode_site(data, site)
+        except ValueError as exc:
+            print(f"FAIL 0x{site['offset']:06X} {site['name']}: {exc}")
             ok = False
+            continue
+        values.append(value)
+        state = "OK" if abs(value - expected) < 1e-6 else "FAIL"
+        if state == "FAIL":
+            ok = False
+        print(f"{state} 0x{site['offset']:06X} {site['name']:<16} {value:.3f}")
+
+    if values and max(values) - min(values) > 1e-6:
+        print("FAIL: sites contain different values")
+        ok = False
+
+    if values:
+        print(f"baked pos_x: {values[0]:.3f}; expected {expected:.3f}")
+    if abs(expected - 0.60) < 1e-6 and patch.sha256(data) != patch.PATCHED_SHA256_060:
+        print(f"WARNING: expected SHA-256 {patch.PATCHED_SHA256_060} for 0.60")
 
     print("RESULT:", "OK" if ok else "FAIL")
     return 0 if ok else 1

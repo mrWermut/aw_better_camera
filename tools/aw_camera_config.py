@@ -12,6 +12,8 @@ import subprocess
 import sys
 import time
 
+from aw_config import default_config_path, load_config
+
 EXE_NAME = "AlanWake.exe"
 AI_MODULE = "ai_sf_win32.dll"
 CAMERA_VTABLE = 0x635B44
@@ -63,27 +65,6 @@ class MODULEENTRY32(ctypes.Structure):
 
 def log(*args):
     print(*args, flush=True)
-
-
-def load_config(path):
-    values = {"pos_x": 0.60, "interval_ms": 50, "auto_launch": 1}
-    if not os.path.isfile(path):
-        log(f"config not found, using defaults: {path}")
-        return values
-    with open(path, "r", encoding="utf-8-sig") as f:
-        for line in f:
-            line = line.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            key, value = line.split("=", 1)
-            key = key.strip().lower()
-            value = value.strip()
-            if key in ("pos_x", "interval_ms", "auto_launch"):
-                values[key] = value
-    values["pos_x"] = float(values["pos_x"])
-    values["interval_ms"] = max(10, int(values["interval_ms"]))
-    values["auto_launch"] = int(values["auto_launch"])
-    return values
 
 
 def find_pid():
@@ -235,10 +216,19 @@ def wait_for_process(auto_launch):
 
 
 def run(config_path, once=False):
-    config = load_config(config_path)
+    try:
+        config = load_config(config_path)
+    except Exception as exc:
+        log("config error:", exc)
+        return 1
     pos_x = config["pos_x"]
     interval = config["interval_ms"] / 1000.0
     log(f"config: pos_x={pos_x:.2f} interval_ms={config['interval_ms']}")
+    last_config_check = 0.0
+    try:
+        last_config_mtime = os.path.getmtime(config_path)
+    except OSError:
+        last_config_mtime = None
 
     pid = wait_for_process(config["auto_launch"])
     log(f"process: {pid}")
@@ -258,6 +248,24 @@ def run(config_path, once=False):
             return 0
 
         now = time.time()
+        if now - last_config_check >= 1.0:
+            last_config_check = now
+            try:
+                config_mtime = os.path.getmtime(config_path)
+            except OSError:
+                config_mtime = None
+            if config_mtime != last_config_mtime:
+                last_config_mtime = config_mtime
+                try:
+                    new_config = load_config(config_path)
+                    new_pos_x = new_config["pos_x"]
+                    new_interval = new_config["interval_ms"] / 1000.0
+                    if abs(new_pos_x - pos_x) > 1e-6:
+                        log(f"config reload: pos_x {pos_x:.3f} -> {new_pos_x:.3f}")
+                    pos_x = new_pos_x
+                    interval = new_interval
+                except Exception as exc:
+                    log("config reload failed:", exc)
         if now - last_bases > 5.0:
             bases = module_bases(pid)
             last_bases = now
@@ -290,7 +298,7 @@ def run(config_path, once=False):
 
 def main():
     parser = argparse.ArgumentParser(description="Alan Wake configurable camera offset")
-    parser.add_argument("--config", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "config", "aw_camera.ini"))
+    parser.add_argument("--config", default=str(default_config_path()))
     parser.add_argument("--once", action="store_true")
     args = parser.parse_args()
     try:
